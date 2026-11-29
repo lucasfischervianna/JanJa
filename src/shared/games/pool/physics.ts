@@ -37,22 +37,59 @@ const SIDE_DECAY = 0.25
 export interface Pocket {
   x: number
   y: number
-  /** a bola cai se o centro chegar a esta distância */
+  /** raio do buraco: o círculo passa pelas duas pontas da boca (é o que a tela desenha) */
   r: number
+  /** a bola cai se o centro chegar a esta distância */
+  drop: number
 }
 
-/** raio das caçapas: do canto e do meio (o centro da bola encostada na tabela fica a 1,92 da do meio) */
-const CORNER_R = 2.4
-const SIDE_R = 2.2
+/**
+ * Medidas de mesa de verdade. A unidade é a polegada: mesa de 9 pés (100 x 50) e bola de 2 1/4"
+ * (`R`). Pela regra da WPA a boca da caçapa do canto mede de 4,5" a 4,625" (2 bolas) e a do meio
+ * de 5" a 5,125" (2,2 bolas), medidas de ponta a ponta das tabelas.
+ */
+export const CORNER_MOUTH = 4.5
+export const SIDE_MOUTH = 5
+/** no canto, as pontas ficam nas duas tabelas, a esta distância do canto */
+const CORNER_JAW = CORNER_MOUTH / Math.sqrt(2)
+const SIDE_HALF = SIDE_MOUTH / 2
+/** o buraco do meio fica um pouco para dentro da madeira */
+const SIDE_BACK = 0.8
+const CORNER_R = CORNER_JAW
+const SIDE_R = Math.sqrt(SIDE_HALF * SIDE_HALF + SIDE_BACK * SIDE_BACK)
+/** cai quando o centro passa da linha da boca (canto) ou chega na beira do buraco (meio) */
+const CORNER_DROP = CORNER_MOUTH / 2
+const SIDE_DROP = 1.4
 
 export const POCKETS: readonly Pocket[] = [
-  { x: 0, y: 0, r: CORNER_R },
-  { x: TABLE_W / 2, y: -0.8, r: SIDE_R },
-  { x: TABLE_W, y: 0, r: CORNER_R },
-  { x: 0, y: TABLE_H, r: CORNER_R },
-  { x: TABLE_W / 2, y: TABLE_H + 0.8, r: SIDE_R },
-  { x: TABLE_W, y: TABLE_H, r: CORNER_R }
+  { x: 0, y: 0, r: CORNER_R, drop: CORNER_DROP },
+  { x: TABLE_W / 2, y: -SIDE_BACK, r: SIDE_R, drop: SIDE_DROP },
+  { x: TABLE_W, y: 0, r: CORNER_R, drop: CORNER_DROP },
+  { x: 0, y: TABLE_H, r: CORNER_R, drop: CORNER_DROP },
+  { x: TABLE_W / 2, y: TABLE_H + SIDE_BACK, r: SIDE_R, drop: SIDE_DROP },
+  { x: TABLE_W, y: TABLE_H, r: CORNER_R, drop: CORNER_DROP }
 ]
+
+/** pontas das tabelas nas bocas: a bola bate nelas como num ponto (e pode "chocalhar" na boca) */
+const JAWS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: CORNER_JAW, y: 0 },
+  { x: 0, y: CORNER_JAW },
+  { x: TABLE_W - CORNER_JAW, y: 0 },
+  { x: TABLE_W, y: CORNER_JAW },
+  { x: CORNER_JAW, y: TABLE_H },
+  { x: 0, y: TABLE_H - CORNER_JAW },
+  { x: TABLE_W - CORNER_JAW, y: TABLE_H },
+  { x: TABLE_W, y: TABLE_H - CORNER_JAW },
+  { x: TABLE_W / 2 - SIDE_HALF, y: 0 },
+  { x: TABLE_W / 2 + SIDE_HALF, y: 0 },
+  { x: TABLE_W / 2 - SIDE_HALF, y: TABLE_H },
+  { x: TABLE_W / 2 + SIDE_HALF, y: TABLE_H }
+]
+
+/** a tabela de cima/de baixo existe neste x? (falta nas bocas) */
+const hRail = (x: number): boolean => x >= CORNER_JAW && x <= TABLE_W - CORNER_JAW && (x <= TABLE_W / 2 - SIDE_HALF || x >= TABLE_W / 2 + SIDE_HALF)
+/** a tabela da esquerda/da direita existe neste y? */
+const vRail = (y: number): boolean => y >= CORNER_JAW && y <= TABLE_H - CORNER_JAW
 
 /** 0 = branca, 1..7 lisas, 8 a preta, 9..15 listradas */
 export interface PBall {
@@ -117,7 +154,7 @@ export function strike(balls: PBall[], dx: number, dy: number, power: number, sp
   cue.sd = sp.x
 }
 
-const nearPocket = (b: PBall, extra: number): number => POCKETS.findIndex((p) => (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y) < (p.r + extra) * (p.r + extra))
+const dropPocket = (b: PBall): number => POCKETS.findIndex((p) => (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y) < p.drop * p.drop)
 
 /** Um passo. Devolve true se alguma bola ainda se move. */
 export function step(balls: PBall[], log: ShotLog): boolean {
@@ -177,7 +214,7 @@ export function step(balls: PBall[], log: ShotLog): boolean {
     b.y += b.vy * DT
     moving = true
     // caçapa
-    const pk = nearPocket(b, 0)
+    const pk = dropPocket(b)
     if (pk >= 0) {
       b.in = true
       b.vx = 0
@@ -188,10 +225,10 @@ export function step(balls: PBall[], log: ShotLog): boolean {
       log.pocketed.push({ id: b.id, pocket: pk })
       continue
     }
-    // tabelas (na boca da caçapa a bola passa direto); o efeito lateral entorta a volta
-    if (nearPocket(b, R * 1.4) < 0) {
+    // tabelas (na boca da caçapa não tem tabela, só as pontas); o efeito lateral entorta a volta
+    {
       let rail = false
-      if (b.x < R) {
+      if (b.x < R && vRail(b.y)) {
         const vn = -b.vx
         b.x = R + (R - b.x)
         b.vx = -b.vx * RAIL_E
@@ -199,7 +236,7 @@ export function step(balls: PBall[], log: ShotLog): boolean {
         b.vy -= sd * SIDE_KICK * vn
         b.ry -= sd * SIDE_KICK * vn
         rail = true
-      } else if (b.x > TABLE_W - R) {
+      } else if (b.x > TABLE_W - R && vRail(b.y)) {
         const vn = b.vx
         b.x = TABLE_W - R - (b.x - (TABLE_W - R))
         b.vx = -b.vx * RAIL_E
@@ -208,7 +245,7 @@ export function step(balls: PBall[], log: ShotLog): boolean {
         b.ry += sd * SIDE_KICK * vn
         rail = true
       }
-      if (b.y < R) {
+      if (b.y < R && hRail(b.x)) {
         const vn = -b.vy
         b.y = R + (R - b.y)
         b.vy = -b.vy * RAIL_E
@@ -216,7 +253,7 @@ export function step(balls: PBall[], log: ShotLog): boolean {
         b.vx += sd * SIDE_KICK * vn
         b.rx += sd * SIDE_KICK * vn
         rail = true
-      } else if (b.y > TABLE_H - R) {
+      } else if (b.y > TABLE_H - R && hRail(b.x)) {
         const vn = b.vy
         b.y = TABLE_H - R - (b.y - (TABLE_H - R))
         b.vy = -b.vy * RAIL_E
@@ -225,11 +262,33 @@ export function step(balls: PBall[], log: ShotLog): boolean {
         b.rx -= sd * SIDE_KICK * vn
         rail = true
       }
+      // pontas das tabelas na boca
+      for (const j of JAWS) {
+        const jx = b.x - j.x
+        const jy = b.y - j.y
+        const d2 = jx * jx + jy * jy
+        if (d2 >= R * R || d2 === 0) continue
+        const d = Math.sqrt(d2)
+        const nx = jx / d
+        const ny = jy / d
+        b.x = j.x + nx * R
+        b.y = j.y + ny * R
+        const vn = b.vx * nx + b.vy * ny
+        if (vn < 0) {
+          b.vx -= (1 + RAIL_E) * vn * nx
+          b.vy -= (1 + RAIL_E) * vn * ny
+          const rn = b.rx * nx + b.ry * ny
+          b.rx -= (1 + RAIL_E) * rn * nx
+          b.ry -= (1 + RAIL_E) * rn * ny
+          rail = true
+        }
+      }
       if (rail) {
         sd *= 0.5
         if (log.firstHit !== null) log.railAfterHit = true
       }
-    } else if (b.x < -R || b.y < -R || b.x > TABLE_W + R || b.y > TABLE_H + R) {
+    }
+    if (b.x < -R || b.y < -R || b.x > TABLE_W + R || b.y > TABLE_H + R) {
       // escapou pela boca sem cair: conta como caçapa mais perto
       let best = 0
       let bd = Infinity
@@ -376,7 +435,7 @@ export function aimGuide(balls: readonly PBall[], dx: number, dy: number, spin?:
     const hitY = gy <= R + 1e-6 || gy >= TABLE_H - R - 1e-6
     const bx = hitX ? -ux : ux
     const by = hitY ? -uy : uy
-    const nearPk = POCKETS.some((p) => (gx - p.x) * (gx - p.x) + (gy - p.y) * (gy - p.y) < (p.r + R * 1.4) * (p.r + R * 1.4))
+    const nearPk = (hitX && !vRail(gy)) || (hitY && !hRail(gx))
     const next = nearPk ? null : cast(balls, gx, gy, bx, by)
     return {
       hit: null,
