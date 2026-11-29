@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aimGuide, canPlace, clampSpin, newLog, R, simulate, step, strike, TABLE_H, TABLE_W, type PBall } from '../../src/shared/games/pool/physics'
+import { aimGuide, canPlace, clampSpin, CORNER_MOUTH, newLog, R, SIDE_MOUTH, simulate, step, strike, TABLE_H, TABLE_W, type PBall } from '../../src/shared/games/pool/physics'
 import { rack } from '../../src/shared/games/pool/rules'
 import { seededRng } from '../../src/shared/games/types'
 
@@ -34,6 +34,26 @@ describe('física da sinuca', () => {
     expect(go(0)).toBeCloseTo(30, 5)
     expect(go(1)).toBeGreaterThan(35)
     expect(go(-0.4)).toBeLessThan(25)
+  })
+
+  it('caçapas na proporção de verdade: boca do canto ~2 bolas, do meio ~2,2 bolas', () => {
+    expect(CORNER_MOUTH / (2 * R)).toBeCloseTo(2, 1)
+    expect(SIDE_MOUTH / (2 * R)).toBeGreaterThan(2.1)
+    expect(SIDE_MOUTH / (2 * R)).toBeLessThan(2.35)
+  })
+
+  it('bola reta no meio da caçapa do meio cai; na ponta da boca bate e volta', () => {
+    const middle = simulate([ball(0, TABLE_W / 2, 20)], 0, -1, 0.3)
+    expect(middle.log.pocketed.map((p) => p.pocket)).toEqual([1])
+    const jaw = simulate([ball(0, TABLE_W / 2 + SIDE_MOUTH / 2, 20)], 0, -1, 0.3)
+    expect(jaw.log.pocketed).toHaveLength(0)
+    expect(jaw.balls[0].y).toBeGreaterThan(R)
+  })
+
+  it('bola rente à tabela comprida passa pela boca do meio sem cair', () => {
+    const r = simulate([ball(0, 30, R)], 1, 0, 0.3)
+    // pode ir parar na caçapa do canto lá na frente, mas não na do meio
+    expect(r.log.pocketed.map((p) => p.pocket)).not.toContain(1)
   })
 
   it('efeito acima de 1 é limitado', () => {

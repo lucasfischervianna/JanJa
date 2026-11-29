@@ -438,12 +438,18 @@ export class PoolEngine {
     ctx.fillStyle = T.diamond
     for (let k = 1; k < 8; k++) if (k !== 4) for (const y of [4, CANVAS_H - 6]) ctx.fillRect(RAIL + (k * W) / 8 - 1, y, 2, 2)
     for (let k = 1; k < 4; k++) for (const x of [4, CANVAS_W - 6]) ctx.fillRect(x, RAIL + (k * H) / 4 - 1, 2, 2)
-    // caçapas: aro de couro, boca escura, fundo
+    // caçapas: aro de couro (só na madeira), boca escura que vai de ponta a ponta das tabelas, fundo
     for (const p of POCKETS) {
       const x = Math.round(cx(p.x))
       const y = Math.round(cy(p.y))
-      const r = p.r * PX * 0.95
+      const r = p.r * PX
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, CANVAS_W, CANVAS_H)
+      ctx.rect(RAIL, RAIL, W, H)
+      ctx.clip('evenodd')
       disc(ctx, x, y, r + 2, T.leather)
+      ctx.restore()
       disc(ctx, x, y, r, T.pocket)
       disc(ctx, x + 1, y + 1, r - 2, T.pocketDeep)
     }
@@ -544,7 +550,7 @@ export class PoolEngine {
     ctx.strokeStyle = color
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.arc(Math.round(cx(p.x)), Math.round(cy(p.y)), p.r * PX * 0.95 + 3, 0, Math.PI * 2)
+    ctx.arc(Math.round(cx(p.x)), Math.round(cy(p.y)), p.r * PX + 3, 0, Math.PI * 2)
     ctx.stroke()
   }
 
